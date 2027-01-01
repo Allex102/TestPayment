@@ -108,6 +108,7 @@ async def test_missing_payment_raises_error(monkeypatch):
     with pytest.raises(ValueError, match="not found"):
         await consumer.process_payment(make_message(payment_id))
 
+
 async def test_webhook_creation_error_is_propagated_and_transaction_exits_with_error(
     monkeypatch,
 ):

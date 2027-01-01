@@ -19,14 +19,14 @@ class CreatePaymentUseCase:
         request: PaymentCreateRequestDTO,
         idempotency_key: str,
     ) -> PaymentCreateResponseDTO:
-        payment = (
-            await self._payment_repo.get_by_idempotency_key(
-                idempotency_key=idempotency_key
-            )
+        payment = await self._payment_repo.get_by_idempotency_key(
+            idempotency_key=idempotency_key
         )
 
         if payment:
-            raise PaymentAlreadyExistException(f"Платеж с ключем {idempotency_key} уже существует")
+            raise PaymentAlreadyExistException(
+                f"Платеж с ключем {idempotency_key} уже существует"
+            )
 
         payment = Payment(
             id=uuid4(),
@@ -42,7 +42,5 @@ class CreatePaymentUseCase:
         payment = await self._payment_repo.create_with_outbox(payment)
 
         return PaymentCreateResponseDTO(
-            payment_id=payment.id,
-            status=payment.status,
-            created_at=payment.created_at
+            payment_id=payment.id, status=payment.status, created_at=payment.created_at
         )

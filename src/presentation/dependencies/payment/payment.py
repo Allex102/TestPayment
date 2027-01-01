@@ -8,7 +8,7 @@ from src.infrastructure.query import async_session
 from src.infrastructure.query.repositories.payment import SQLAlchemyPaymentRepository
 
 
-async def get_session() -> AsyncGenerator[AsyncSession, None]:
+async def get_session() -> AsyncGenerator[AsyncSession]:
     async with async_session() as session:
         try:
             yield session
@@ -17,7 +17,8 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
             await session.rollback()
             raise
 
+
 async def get_payment_repo(
-    session: Annotated[AsyncSession, Depends(get_session)],
+    session: Annotated[AsyncSession, Depends(get_session, scope="function")],
 ) -> SQLAlchemyPaymentRepository:
     return SQLAlchemyPaymentRepository(session=session)

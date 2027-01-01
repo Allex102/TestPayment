@@ -8,6 +8,6 @@ class Currency(StrEnum):
 
 
 class Status(StrEnum):
-    PENDING = "PENDING"
-    SUCCESS = "SUCCESS"
-    FAILED = "FAILED"
+    PENDING = "pending"
+    SUCCESS = "succeeded"
+    FAILED = "failed"

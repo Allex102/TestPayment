@@ -1,58 +1,37 @@
-import aio_pika
-from aio_pika.abc import AbstractRobustConnection, AbstractRobustChannel
+from faststream.rabbit import Channel, RabbitBroker, RabbitQueue
 
 from src.config.base import rabbitmq_settings
-
 
 QUEUE_NAME = "payments.new"
 
 
+def create_broker() -> RabbitBroker:
+    return RabbitBroker(
+        rabbitmq_settings.RABBITMQ_URL,
+        default_channel=Channel(
+            prefetch_count=1, publisher_confirms=True, on_return_raises=True
+        ),
+    )
+
+
 class RabbitMQClient:
     def __init__(self) -> None:
-        self._connection: AbstractRobustConnection | None = None
-        self._channel: AbstractRobustChannel | None = None
+        self.broker = create_broker()
 
     async def connect(self) -> None:
-        self._connection = await aio_pika.connect_robust(
-            rabbitmq_settings.RABBITMQ_URL
-        )
+        await self.broker.connect()
+        await self.broker.declare_queue(RabbitQueue(QUEUE_NAME, durable=True))
 
-        self._channel = await self._connection.channel(
-            publisher_confirms=True,
-            on_return_raises=True,
-        )
-
-        await self._channel.declare_queue(
-            QUEUE_NAME,
-            durable=True,
-        )
-
-    async def publish(
-        self,
-        body: bytes,
-        *,
-        event_id: str,
-        event_type: str,
-    ) -> None:
-        if self._channel is None:
-            raise RuntimeError("RabbitMQ client is not connected")
-
-        message = aio_pika.Message(
-            body=body,
+    async def publish(self, body: bytes, *, event_id: str, event_type: str) -> None:
+        await self.broker.publish(
+            body,
+            queue=QUEUE_NAME,
             message_id=event_id,
-            type=event_type,
+            message_type=event_type,
             content_type="application/json",
-            delivery_mode=aio_pika.DeliveryMode.PERSISTENT,
-        )
-
-        await self._channel.default_exchange.publish(
-            message,
-            routing_key=QUEUE_NAME,
+            persist=True,
             mandatory=True,
         )
 
     async def close(self) -> None:
-        if self._connection is not None:
-            await self._connection.close()
-            self._connection = None
-            self._channel = None
+        await self.broker.stop()

@@ -11,7 +11,7 @@ from src.infrastructure.query.db_engine import async_session
 
 logger = logging.getLogger(__name__)
 
-MAX_ATTEMPTS = 5
+MAX_ATTEMPTS = 3
 PROCESSING_LEASE_SECONDS = 60
 POLL_INTERVAL_SECONDS = 1
 
@@ -47,11 +47,17 @@ async def claim_delivery():
             if delivery is None:
                 return None
 
+            if delivery.attempts >= MAX_ATTEMPTS:
+                delivery.status = "failed"
+                delivery.last_error = (
+                    "Delivery attempt limit reached without confirmation"
+                )
+                delivery.next_attempt_at = None
+                return None
+
             delivery.status = "processing"
             delivery.attempts += 1
-            delivery.next_attempt_at = now + timedelta(
-                seconds=PROCESSING_LEASE_SECONDS
-            )
+            delivery.next_attempt_at = now + timedelta(seconds=PROCESSING_LEASE_SECONDS)
 
             claimed = {
                 "id": delivery.id,
@@ -72,42 +78,43 @@ async def update_delivery(
 ) -> None:
     now = datetime.now(UTC)
 
-    async with async_session() as session:
-        async with session.begin():
-            result = await session.execute(
-                select(WebhookDelivery)
-                .where(WebhookDelivery.id == delivery_id)
-                .with_for_update()
+    async with async_session() as session, session.begin():
+        result = await session.execute(
+            select(WebhookDelivery)
+            .where(WebhookDelivery.id == delivery_id)
+            .with_for_update()
+        )
+        delivery = result.scalar_one_or_none()
+
+        if (
+            delivery is None
+            or delivery.status != "processing"
+            or delivery.attempts != attempts
+        ):
+            return
+
+        if success:
+            delivery.status = "delivered"
+            delivery.delivered_at = now
+            delivery.next_attempt_at = None
+            delivery.last_error = None
+            return
+
+        delivery.last_error = (error or "Unknown error")[:2000]
+
+        if attempts >= MAX_ATTEMPTS:
+            delivery.status = "failed"
+            delivery.next_attempt_at = None
+            logger.error(
+                "Webhook %s failed permanently after %s attempts",
+                delivery_id,
+                attempts,
             )
-            delivery = result.scalar_one_or_none()
+            return
 
-            if delivery is None:
-                return
-
-            if success:
-                delivery.status = "delivered"
-                delivery.delivered_at = now
-                delivery.next_attempt_at = None
-                delivery.last_error = None
-                return
-
-            delivery.last_error = (error or "Unknown error")[:2000]
-
-            if attempts >= MAX_ATTEMPTS:
-                delivery.status = "failed"
-                delivery.next_attempt_at = None
-                logger.error(
-                    "Webhook %s failed permanently after %s attempts",
-                    delivery_id,
-                    attempts,
-                )
-                return
-
-            delay_seconds = min(30 * (2 ** (attempts - 1)), 3600)
-            delivery.status = "pending"
-            delivery.next_attempt_at = now + timedelta(
-                seconds=delay_seconds
-            )
+        delay_seconds = min(30 * (2 ** (attempts - 1)), 3600)
+        delivery.status = "pending"
+        delivery.next_attempt_at = now + timedelta(seconds=delay_seconds)
 
 
 async def deliver_one(client: httpx.AsyncClient) -> bool:
@@ -155,23 +162,21 @@ async def deliver_one(client: httpx.AsyncClient) -> bool:
     return True
 
 
-async def main() -> None:
-    logging.basicConfig(level=logging.INFO)
-
+async def run_deliveries(delivery_ready: asyncio.Event) -> None:
+    """Drain committed deliveries on startup, new payments and scheduled retries."""
     async with httpx.AsyncClient(timeout=10.0) as client:
-        logger.info("Webhook worker started")
-
         while True:
+            delivery_ready.clear()
             try:
-                processed = await deliver_one(client)
-                if not processed:
-                    await asyncio.sleep(POLL_INTERVAL_SECONDS)
-            except asyncio.CancelledError:
-                raise
+                if await deliver_one(client):
+                    continue
             except Exception:
-                logger.exception("Webhook worker iteration failed")
-                await asyncio.sleep(POLL_INTERVAL_SECONDS)
+                logger.exception("Webhook delivery iteration failed")
 
-
-if __name__ == "__main__":
-    asyncio.run(main())
+            # The event is only a wake-up signal. The database survives a restart.
+            try:
+                await asyncio.wait_for(
+                    delivery_ready.wait(), timeout=POLL_INTERVAL_SECONDS
+                )
+            except TimeoutError:
+                pass

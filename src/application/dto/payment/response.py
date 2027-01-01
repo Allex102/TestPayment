@@ -3,7 +3,7 @@ from datetime import datetime
 from typing import Any
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict
 
 from src.domain.value_objects.enum import Currency, Status
 
@@ -23,4 +23,6 @@ class PaymentGetResponseDTO(BaseModel):
     description: str
     meta: dict[str, Any]
     status: Status
-    hook_url: str
+    webhook_url: str
+    created_at: datetime
+    processed_at: datetime | None

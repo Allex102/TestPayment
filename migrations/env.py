@@ -9,8 +9,8 @@ from sqlalchemy import pool
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 from src.config.base import db_settings
+from src.domain.entities import payment  # noqa: F401 - register models for Alembic
 from src.domain.entities.base import Base
-from src.domain.entities.payment import Payment, WebhookDelivery, OutboxEvent
 
 project_root = Path(__file__).parent.parent
 sys.path.insert(0, str(project_root))
@@ -31,6 +31,7 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
+
 
 def include_object(object, name, type_, reflected, compare_to):
     return not (type_ == "table" and name.startswith("alembic_"))

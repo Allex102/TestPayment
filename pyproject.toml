@@ -2,13 +2,13 @@
 name = "testpayment"
 version = "0.1.0"
 description = "Test payment tz"
-readme = "REAMDE.MD"
+readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
-    "aio-pika>=10.2.1",
     "alembic>=1.20.1",
     "asyncpg>=0.32.0",
     "fastapi>=0.162.0",
+    "faststream[rabbit]>=0.7.9",
     "greenlet>=3.5.6",
     "httpx>=0.28.1",
     "pydantic>=2.14.1",
@@ -27,4 +27,5 @@ dev = [
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
