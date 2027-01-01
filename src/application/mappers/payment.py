@@ -1,7 +1,6 @@
+from src.application.dto.payment.response import PaymentGetResponseDTO
 from src.domain.entities.payment import Payment
-from src.application.dto.payment.response import (
-    PaymentGetResponseDTO
-)
+from src.domain.value_objects.enum import Status
 
 
 class PaymentMapper:
@@ -14,5 +13,9 @@ class PaymentMapper:
             description=payment.description,
             meta=payment.meta,
             status=payment.status,
-            hook_url=payment.hook_url
+            webhook_url=payment.hook_url,
+            created_at=payment.created_at,
+            processed_at=payment.updated_at
+            if payment.status != Status.PENDING
+            else None,
         )

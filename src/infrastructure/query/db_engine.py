@@ -11,5 +11,5 @@ URL = (
     f"/{db_settings.DB_NAME}"
 )
 
-async_engine = create_async_engine(url=URL, echo=True)
+async_engine = create_async_engine(url=URL, echo=False)
 async_session = async_sessionmaker(bind=async_engine, expire_on_commit=False)

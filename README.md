@@ -24,7 +24,7 @@
 
 `POST /api/v1/payments`
 
-**Заголовок:** Idempotency-Key обязательный API-ключ.
+**Заголовок:** `Idempotency-Key` — обязательный уникальный ключ запроса. Для авторизации передайте `X-API-Key`.
 
 **Body:** сумма, валюта, описание, метаданные, `webhook_url`.
 
@@ -93,49 +93,55 @@
 
 ### Локальный запуск
 
+Понадобятся Docker с Compose v2 и Make. Команды выполняйте из корня проекта.
+
 ```bash
-# Запуск всех сервисов
+test -f .env || cp .env.example .env
+# Перед запуском задайте API_KEY в .env
 make up
-
-# Остановка
-make down
-
-# Просмотр логов
-make logs
-
-# Применение миграций в Docker(при сборке автоматически проходят)
-make migrate
-
-# Создание миграции
-make makemigration name="migration_name"
-```
-
-## 🧪 Тесты
-
-```bash
-# Запуск всех тестов
-make test
-
-Для ручного тестирования работоспособности брокера сообщений, достаточно создать платеж
-```
-
-## 🔍 Качество кода
-
-```bash
-# Проверка кода
+docker compose ps -a
 make check
-
-# Автоматическое форматирование и исправление
-make fix
 ```
 
-## 🐚 Дополнительно
+Для разработки используйте согласованные параметры подключения из .env.example. Миграции выполняются автоматически. Дождитесь завершения migrate с кодом 0 и запуска API. Swagger UI доступен по адресу http://localhost:8001/docs. Если порт занят, задайте API_PORT в .env и измените порт в примерах.
+
+### Пример запросов
+
+Введите значение API_KEY из .env и адрес своего HTTP-приёмника, доступного из контейнера `payment-consumer`. В Bash выполните следующие команды.
 
 ```bash
-# Python-shell внутри Docker
-make docker-shell
+read -rs -p 'API_KEY ' API_KEY
+read -r -p 'Webhook URL ' WEBHOOK_URL
+URL=http://localhost:8001/api/v1/payments
+KEY=$(date +%s%N)
+curl -i "$URL" -H "X-API-Key: $API_KEY" -H "Idempotency-Key: $KEY" \
+  -H 'Content-Type: application/json' \
+  -d '{"payment_sum":"125.50","currency":"RUB","description":"Заказ 42","meta":{"order":42},"webhook_url":"'"$WEBHOOK_URL"'"}'
 
-# Подключение к PostgreSQL
-make db
+read -r -p 'payment_id из ответа ' PAYMENT_ID
+curl -i "$URL/$PAYMENT_ID" -H "X-API-Key: $API_KEY"
 ```
-         
+
+После успешной фиксации транзакции POST возвращает 202 с полями `payment_id`, `created_at` и статусом `pending`. Повтор с тем же ключом возвращает 409. GET показывает `succeeded` или `failed` после обработки. До обработки `processed_at` равен null. Адрес `webhook_url` должен содержать не более 2048 символов после URL-кодирования. Если адрес длиннее, API возвращает 422.
+
+### Обработка и повторы
+
+Платёж и событие в `outbox_events` записываются одной транзакцией. FastStream публикует событие в `payments.new`. Единственный consumer FastStream блокирует строку платежа и пропускает уже обработанные платежи. При технической ошибке повторы идут через 2 и 4 секунды. После третьей ошибки сообщение попадает в `payments.dlq`. Статус `failed` означает завершённую операцию у эмулятора.
+
+Тот же `payment-consumer` сохраняет уведомление вместе с результатом платежа и отправляет POST с полями `event`, `payment_id`, `status`. При ошибке доставки он повторяет запрос через 30 и 60 секунд. Получатель может исключать дубли по заголовку `Idempotency-Key`.
+
+После перезапуска consumer восстанавливает незавершённые доставки из `webhook_deliveries`. Каждая начатая попытка учитывается в лимите. Если после третьей попытки подтверждения нет, запись получает статус `failed`. При сбое в момент отправки получатель мог уже принять уведомление.
+
+### Команды
+
+```bash
+make logs
+make test
+make check
+make fix
+make migrate
+make makemigration name="migration_name"
+make docker-shell
+make db
+make down
+```

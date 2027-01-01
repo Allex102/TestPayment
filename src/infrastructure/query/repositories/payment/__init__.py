@@ -1,5 +1,3 @@
 from .payment import SQLAlchemyPaymentRepository
 
-__all__ = [
-    'SQLAlchemyPaymentRepository'
-]
+__all__ = ["SQLAlchemyPaymentRepository"]

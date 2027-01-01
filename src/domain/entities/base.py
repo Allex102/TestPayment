@@ -19,12 +19,12 @@ class Base(DeclarativeBase):
         DateTime(timezone=True),
         server_default=func.now(),
         nullable=False,
-        comment="created_at"
+        comment="created_at",
     )
     updated_at: Mapped[datetime.datetime] = mapped_column(
         DateTime(timezone=True),
         onupdate=func.now(),
         nullable=False,
         server_default=func.now(),
-        comment="updated_at"
+        comment="updated_at",
     )

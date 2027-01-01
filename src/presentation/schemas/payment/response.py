@@ -19,7 +19,8 @@ class PaymentGetResponse(BaseModel):
     description: str
     meta: dict[str, Any]
     status: str
-    hook_url: str
+    webhook_url: str
+    created_at: datetime.datetime
+    processed_at: datetime.datetime | None
 
     model_config = ConfigDict(from_attributes=True)
-

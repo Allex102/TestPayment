@@ -7,6 +7,7 @@ from src.application.dto.payment import PaymentCreateRequestDTO
 if TYPE_CHECKING:
     from src.domain.entities.payment import Payment
 
+
 class PaymentRepository(ABC):
     @abstractmethod
     async def get_by_id(self, payment_id: UUID) -> Payment | None:

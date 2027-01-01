@@ -3,10 +3,12 @@ from __future__ import annotations
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.interfaces.repositories.payment import PaymentRepository
 from src.domain.entities.payment import OutboxEvent, Payment
+from src.domain.exceptions import PaymentAlreadyExistException
 
 
 class SQLAlchemyPaymentRepository(PaymentRepository):
@@ -46,7 +48,18 @@ class SQLAlchemyPaymentRepository(PaymentRepository):
         )
 
         self._session.add_all([payment, event])
-        await self._session.flush()
+        try:
+            await self._session.flush()
+        except IntegrityError as exc:
+            # Concurrent requests can both pass the initial lookup.
+            if (
+                getattr(exc.orig.__cause__, "constraint_name", None)
+                == "ix_payments_idempotency_key"
+            ):
+                raise PaymentAlreadyExistException(
+                    "Платёж с этим ключом уже существует"
+                ) from exc
+            raise
         await self._session.refresh(payment)
 
         return payment

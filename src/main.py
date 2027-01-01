@@ -8,10 +8,7 @@ from src.utils.verification import verify_api_key
 app = FastAPI(
     title="Test Payment",
     version="0.0.1",
-    description=(
-        "API for matching users by interests. "
-        "Authentication via JWT tokens (Bearer token in header)."
-    ),
+    description="Асинхронная обработка платежей. Авторизация по X-API-Key.",
     docs_url="/docs",
     redoc_url="/redoc",
     dependencies=[Depends(verify_api_key)],

@@ -1,7 +1,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status, Header
+from fastapi import APIRouter, Depends, Header, status
 
 from src.application.dto.payment import PaymentCreateRequestDTO
 from src.application.use_cases.payment.create import CreatePaymentUseCase
@@ -37,7 +37,8 @@ async def create_payment(
     idempotency_key: Annotated[
         str,
         Header(alias="Idempotency-Key", min_length=1, max_length=255),
-]) -> PaymentCreateResponse:
+    ],
+) -> PaymentCreateResponse:
 
     use_case = CreatePaymentUseCase(payment_repo=repo)
 
@@ -47,8 +48,9 @@ async def create_payment(
 
     return PaymentCreateResponse(**result.model_dump())
 
+
 @router.get(
-    "/payments/{id}",
+    "/payments/{payment_id}",
     response_model=PaymentGetResponse,
     status_code=status.HTTP_200_OK,
     summary="Get payment details",
@@ -62,7 +64,7 @@ async def get_payment(
     repo: Annotated[
         SQLAlchemyPaymentRepository,
         Depends(get_payment_repo),
-    ]
+    ],
 ) -> PaymentGetResponse:
     use_case = GetPaymentUseCase(payment_repo=repo)
 
